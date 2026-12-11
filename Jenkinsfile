@@ -1,13 +1,13 @@
 // =============================================================================
-// EcoBuild — CI/CD pipeline
+// EcoBuild â€” CI/CD pipeline
 // Runs on the master EC2 (Jenkins + Docker + Minikube), configured by Ansible.
 // SonarQube and the Trivy server live on the separate tools EC2; their
 // addresses are injected by Ansible (SONAR_HOST_URL env, trivy wrapper).
 // Triggered automatically by GitHub push webhook / SCM polling (every 2 min).
 //
-//  Checkout → Static checks (PHP lint, K8s dry-run, Trivy FS) → SonarQube
-//  → Build images → Trivy image scan → Load into Minikube → Deploy (K8s)
-//  → API smoke tests → Selenium UI tests → cleanup / rollback on failure
+//  Checkout â†’ Static checks (PHP lint, K8s dry-run, Trivy FS) â†’ SonarQube
+//  â†’ Build images â†’ Trivy image scan â†’ Load into Minikube â†’ Deploy (K8s)
+//  â†’ API smoke tests â†’ Selenium UI tests â†’ cleanup / rollback on failure
 // =============================================================================
 pipeline {
     agent any
@@ -29,7 +29,7 @@ pipeline {
         TAG             = "${env.BUILD_NUMBER}"
         FRONTEND_IMAGE  = "ecobuild-frontend:${env.BUILD_NUMBER}"
         BACKEND_IMAGE   = "ecobuild-backend:${env.BUILD_NUMBER}"
-        APP_URL         = 'http://localhost'          // host Nginx → Minikube NodePort
+        APP_URL         = 'http://localhost'          // host Nginx â†’ Minikube NodePort
         REPORTS         = "${env.WORKSPACE}/reports"
     }
 
@@ -87,9 +87,9 @@ pipeline {
                               --user "$(id -u):$(id -g)" \
                               -e SONAR_USER_HOME=/usr/src/.sonar \
                               -e SONAR_TOKEN \
-                              -v "$PWD:/usr/src" \
+                              -v "$PWD:/usr/src" -w /usr/src \
                               sonarsource/sonar-scanner-cli \
-                              -Dsonar.host.url="$SONAR_HOST_URL" \
+                              -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.projectBaseDir=/usr/src -Dsonar.working.directory=/usr/src/.scannerwork \
                               -Dsonar.projectVersion="$TAG" \
                               -Dsonar.qualitygate.wait=true \
                               -Dsonar.qualitygate.timeout=300
@@ -143,7 +143,7 @@ pipeline {
                 sh '''
                     kubectl apply -f k8s/00-namespace.yaml
 
-                    # Database schema → ConfigMap (mounted into MySQL's init directory)
+                    # Database schema â†’ ConfigMap (mounted into MySQL's init directory)
                     kubectl -n "$APP_NS" create configmap ecobuild-db-init \
                       --from-file=init.sql=Ecobuild/database/init.sql \
                       --dry-run=client -o yaml | kubectl apply -f -
@@ -236,7 +236,7 @@ pipeline {
                         kubectl -n "$APP_NS" rollout undo deployment/frontend || true
                     '''
                 } else {
-                    echo 'Failed before deployment — the running application was not touched.'
+                    echo 'Failed before deployment â€” the running application was not touched.'
                 }
             }
         }
