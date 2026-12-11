@@ -24,3 +24,15 @@ node_modules/
 # Build output
 dist/
 build/
+# Terraform state and local files
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfvars
+terraform.tfvars.json
+crash.log
+
+# Environment files
+.env
+.env.*
+!.env.example
