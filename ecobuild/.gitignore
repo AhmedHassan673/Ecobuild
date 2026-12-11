@@ -36,3 +36,14 @@ crash.log
 .env
 .env.*
 !.env.example
+
+# DevOps
+*.pem
+ansible/inventory.ini
+ansible/secrets.yml
+reports/
+.scannerwork/
+.sonar/
+__pycache__/
+.pytest_cache/
+.ansible/

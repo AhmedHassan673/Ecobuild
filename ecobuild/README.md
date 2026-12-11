@@ -94,6 +94,13 @@ Ecobuild/
 
 ---
 
+## ⚙️ DevOps / CI-CD
+
+The project ships with a complete DevOps setup: Terraform (AWS EC2), Ansible, Jenkins, Docker, Kubernetes (Minikube), SonarQube, Trivy, Selenium, Prometheus and Grafana.
+See **[DEVOPS.md](DEVOPS.md)** for the architecture and the one-command deployment.
+
+---
+
 ## 🛠️ Tech Stack
 
 | Layer | Technology |

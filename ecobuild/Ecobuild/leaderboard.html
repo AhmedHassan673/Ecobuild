@@ -56,9 +56,9 @@
         
         <div class="board">
             <div class="filters">
-                <button class="filter active" onclick="load('score')">Green Score</button>
-                <button class="filter" onclick="load('level')">Highest Level</button>
-                <button class="filter" onclick="load('money')">Richest</button>
+                <button class="filter active" onclick="load('score', this)">Green Score</button>
+                <button class="filter" onclick="load('level', this)">Highest Level</button>
+                <button class="filter" onclick="load('money', this)">Richest</button>
             </div>
             
             <div id="boardList">Loading...</div>
@@ -67,9 +67,13 @@
     <script>
         window.onload = () => load('score');
         
-        function load(sort) {
+        function load(sort, btn) {
+            // Patch: previously used the global `event`, which on page load is the
+            // window "load" event (target = document, no classList) and crashed,
+            // leaving the board stuck on "Loading...". Caught by Selenium test_07.
+            btn = btn || document.querySelector('.filter');
             document.querySelectorAll('.filter').forEach(b => b.classList.remove('active'));
-            event && event.target.classList.add('active');
+            btn.classList.add('active');
             
             fetch(`php/get_leaderboard.php?sort=${sort}`).then(r=>r.json()).then(data => {
                 const c = document.getElementById('boardList'); c.innerHTML = '';

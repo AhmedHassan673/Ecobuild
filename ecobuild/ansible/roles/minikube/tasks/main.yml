@@ -1,0 +1,112 @@
+---
+# Minikube configuration (assignment requirement: done with Ansible).
+# Minikube runs under the jenkins user with the Docker driver, so the Jenkins
+# pipeline can build images, load them into the cluster and kubectl apply.
+
+- name: Get latest stable kubectl version
+  ansible.builtin.uri:
+    url: https://dl.k8s.io/release/stable.txt
+    return_content: true
+  register: kubectl_stable
+
+- name: Install kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ kubectl_stable.content | trim }}/bin/linux/amd64/kubectl"
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+
+- name: Install minikube
+  ansible.builtin.get_url:
+    url: https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+    dest: /usr/local/bin/minikube
+    mode: "0755"
+
+- name: Check minikube status
+  ansible.builtin.command: minikube status --format '{{ "{{" }}.Host{{ "}}" }}'
+  become: true
+  become_user: jenkins
+  register: minikube_status
+  changed_when: false
+  failed_when: false
+
+- name: Start minikube (docker driver)
+  ansible.builtin.command: >
+    minikube start
+    --driver=docker
+    --cpus={{ minikube_cpus }}
+    --memory={{ minikube_memory_mb }}
+    --addons=metrics-server
+    --addons=default-storageclass
+    --addons=storage-provisioner
+  become: true
+  become_user: jenkins
+  when: "'Running' not in minikube_status.stdout"
+  register: minikube_start
+  changed_when: true
+
+- name: Wait for the node to be Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=300s
+  become: true
+  become_user: jenkins
+  changed_when: false
+
+- name: Create application namespace
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create namespace {{ app_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  become: true
+  become_user: jenkins
+  register: ns_result
+  changed_when: "'created' in ns_result.stdout or 'configured' in ns_result.stdout"
+
+- name: Create / update database Secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl -n {{ app_namespace }} create secret generic ecobuild-db \
+      --from-literal=database='{{ mysql_database }}' \
+      --from-literal=user='{{ mysql_user }}' \
+      --from-literal=password='{{ mysql_password }}' \
+      --from-literal=root-password='{{ mysql_root_password }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  become: true
+  become_user: jenkins
+  no_log: true
+  register: secret_result
+  changed_when: "'created' in secret_result.stdout or 'configured' in secret_result.stdout"
+
+- name: Start minikube automatically at boot
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/minikube.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Minikube cluster for EcoBuild
+      After=docker.service network-online.target
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      User=jenkins
+      Environment=HOME=/var/lib/jenkins
+      ExecStart=/usr/local/bin/minikube start
+      ExecStop=/usr/local/bin/minikube stop
+      TimeoutStartSec=600
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable minikube service
+  ansible.builtin.systemd:
+    name: minikube
+    enabled: true
+    daemon_reload: true
+
+- name: Give the ubuntu user kubectl access (read the jenkins kubeconfig)
+  ansible.builtin.lineinfile:
+    path: /home/ubuntu/.bashrc
+    line: "alias k='sudo -u jenkins -H kubectl'"

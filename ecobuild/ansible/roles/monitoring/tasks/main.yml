@@ -1,0 +1,80 @@
+---
+# Prometheus + Grafana on the tools EC2 (alongside SonarQube and the Trivy server).
+# Both containers use host networking so Prometheus can reach the local
+# node exporter on localhost:9100 and the master over the VPC private IP.
+
+- name: Monitoring directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/monitoring
+    - /opt/monitoring/prometheus
+    - /opt/monitoring/grafana/provisioning/datasources
+    - /opt/monitoring/grafana/provisioning/dashboards
+    - /opt/monitoring/grafana/dashboards
+
+- name: Prometheus configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /opt/monitoring/prometheus/prometheus.yml
+    mode: "0644"
+  notify: Restart monitoring stack
+
+- name: Prometheus alert rules
+  ansible.builtin.copy:
+    src: alert.rules.yml
+    dest: /opt/monitoring/prometheus/alert.rules.yml
+    mode: "0644"
+  notify: Restart monitoring stack
+
+- name: Grafana datasource
+  ansible.builtin.copy:
+    src: grafana-datasource.yml
+    dest: /opt/monitoring/grafana/provisioning/datasources/prometheus.yml
+    mode: "0644"
+  notify: Restart monitoring stack
+
+- name: Grafana dashboard provider
+  ansible.builtin.copy:
+    src: grafana-dashboards.yml
+    dest: /opt/monitoring/grafana/provisioning/dashboards/ecobuild.yml
+    mode: "0644"
+  notify: Restart monitoring stack
+
+- name: EcoBuild Grafana dashboard
+  ansible.builtin.copy:
+    src: ecobuild-dashboard.json
+    dest: /opt/monitoring/grafana/dashboards/ecobuild.json
+    mode: "0644"
+
+- name: Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: /opt/monitoring/docker-compose.yml
+    mode: "0600"
+  notify: Restart monitoring stack
+
+- name: Start Prometheus and Grafana
+  ansible.builtin.command: docker compose up -d
+  args:
+    chdir: /opt/monitoring
+  register: mon_up
+  changed_when: "'Started' in mon_up.stderr or 'Created' in mon_up.stderr"
+
+- name: Wait for Prometheus
+  ansible.builtin.uri:
+    url: http://localhost:9090/-/ready
+  register: prom_ready
+  until: prom_ready.status == 200
+  retries: 30
+  delay: 5
+
+- name: Wait for Grafana
+  ansible.builtin.uri:
+    url: http://localhost:3000/api/health
+  register: graf_ready
+  until: graf_ready.status == 200
+  retries: 30
+  delay: 5

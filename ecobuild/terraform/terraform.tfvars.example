@@ -1,0 +1,5 @@
+# Optional overrides — copy to terraform.tfvars (git-ignored). Defaults work as-is.
+# repo_url             = "https://github.com/<you>/Ecobuild.git"   # if you use a fork
+# master_instance_type = "t3.xlarge"                               # faster builds
+# tools_instance_type  = "t3.large"                                # roomier SonarQube
+# admin_cidr           = "203.0.113.10/32"                         # restrict SonarQube/Grafana to your IP

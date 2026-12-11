@@ -1,0 +1,12 @@
+---
+# Host metrics (CPU, memory, disk, network) on :9100, scraped by Prometheus.
+- name: Install Prometheus node exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+
+- name: Enable and start node exporter
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true

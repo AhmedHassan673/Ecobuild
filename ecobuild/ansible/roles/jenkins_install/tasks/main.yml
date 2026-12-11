@@ -1,0 +1,58 @@
+---
+# Installs Jenkins LTS but keeps it STOPPED: it is started by jenkins_config
+# only after plugins + Configuration-as-Code are in place, so Jenkins is never
+# exposed without a login.
+
+- name: Install Java 21
+  ansible.builtin.apt:
+    name:
+      - fontconfig
+      - openjdk-21-jre
+    state: present
+
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Jenkins repository signing key (2026 key)
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins-keyring.asc
+    mode: "0644"
+
+- name: Add Jenkins LTS repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+
+- name: Systemd override (skip setup wizard, enable JCasC)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Service]
+      Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false"
+      Environment="CASC_JENKINS_CONFIG=/var/lib/jenkins/casc.yaml"
+  register: jenkins_override
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+    update_cache: true
+
+- name: Keep Jenkins stopped until it is configured
+  ansible.builtin.systemd:
+    name: jenkins
+    state: stopped
+    daemon_reload: true
+  when: jenkins_override.changed  # noqa: no-handler
+
+- name: Add jenkins user to the docker group
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true

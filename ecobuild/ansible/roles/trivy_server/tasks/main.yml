@@ -1,0 +1,32 @@
+---
+# Trivy SERVER on the tools EC2: holds the vulnerability database and does the
+# matching. Jenkins on the master uses a thin Trivy client that sends it the
+# image/file inventory (client/server mode, protected by a token).
+
+- name: Trivy server directory
+  ansible.builtin.file:
+    path: /opt/trivy
+    state: directory
+    mode: "0755"
+
+- name: Trivy server compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: /opt/trivy/docker-compose.yml
+    mode: "0600"
+  register: trivy_compose
+
+- name: Start Trivy server
+  ansible.builtin.command: docker compose up -d {{ '--force-recreate' if trivy_compose.changed else '' }}
+  args:
+    chdir: /opt/trivy
+  register: trivy_up
+  changed_when: "'Started' in trivy_up.stderr or 'Created' in trivy_up.stderr or 'Recreated' in trivy_up.stderr"
+
+- name: Wait for Trivy server (first start downloads the vulnerability DB)
+  ansible.builtin.uri:
+    url: "http://localhost:{{ trivy_server_port }}/healthz"
+  register: trivy_health
+  until: trivy_health.status == 200
+  retries: 40
+  delay: 6

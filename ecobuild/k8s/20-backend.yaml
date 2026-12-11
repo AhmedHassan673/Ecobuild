@@ -1,0 +1,58 @@
+# Tier 2 — Application / logic tier (PHP 8.3 + Apache)
+# __TAG__ is replaced by the Jenkins pipeline with the build number.
+# One replica: PHP sessions are stored on local disk inside the pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: ecobuild
+  labels: { app: ecobuild, tier: backend }
+spec:
+  selector: { app: ecobuild, tier: backend }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: ecobuild
+  labels: { app: ecobuild, tier: backend }
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels: { app: ecobuild, tier: backend }
+  template:
+    metadata:
+      labels: { app: ecobuild, tier: backend }
+    spec:
+      containers:
+        - name: php
+          image: ecobuild-backend:__TAG__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          env:
+            - name: DB_HOST
+              value: db
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: ecobuild-db, key: database } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: ecobuild-db, key: user } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: ecobuild-db, key: password } }
+          readinessProbe:
+            httpGet: { path: /check_session.php, port: 80 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /check_session.php, port: 80 }
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }

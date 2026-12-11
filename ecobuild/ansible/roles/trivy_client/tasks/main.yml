@@ -1,0 +1,48 @@
+---
+# Thin Trivy CLIENT on the master, used by Jenkins. Vulnerability lookups go to
+# the Trivy server on the tools EC2; the master keeps no vulnerability DB.
+# A wrapper makes `trivy ...` usable directly from the Jenkinsfile.
+
+- name: Pull pinned Trivy image (client)
+  ansible.builtin.command: "docker pull aquasec/trivy:{{ trivy_version }}"
+  register: trivy_pull
+  changed_when: "'Downloaded newer image' in trivy_pull.stdout"
+
+- name: Trivy cache directory for Jenkins (misconfiguration checks bundle only)
+  ansible.builtin.file:
+    path: /var/lib/jenkins/.cache/trivy
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Install trivy client wrapper (points at the Trivy server)
+  ansible.builtin.copy:
+    dest: /usr/local/bin/trivy
+    owner: root
+    group: jenkins
+    mode: "0750"          # contains the server token: root + jenkins only
+    content: |
+      #!/bin/sh
+      # Managed by Ansible — Trivy {{ trivy_version }} CLIENT.
+      # Vulnerability scanning is done by the Trivy SERVER on the tools EC2.
+      mkdir -p "$HOME/.cache/trivy"
+      exec docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        --group-add "$(stat -c %g /var/run/docker.sock)" \
+        -e TRIVY_CACHE_DIR=/cache -e HOME=/tmp \
+        -e TRIVY_SERVER="http://{{ tools_private_ip }}:{{ trivy_server_port }}" \
+        -e TRIVY_TOKEN="{{ trivy_server_token }}" \
+        -v /var/run/docker.sock:/var/run/docker.sock \
+        -v "$HOME/.cache/trivy:/cache" \
+        -v "$PWD:$PWD" -w "$PWD" \
+        aquasec/trivy:{{ trivy_version }} "$@"
+  no_log: true
+
+- name: Check the master can reach the Trivy server
+  ansible.builtin.uri:
+    url: "http://{{ tools_private_ip }}:{{ trivy_server_port }}/healthz"
+  register: trivy_reach
+  until: trivy_reach.status == 200
+  retries: 10
+  delay: 6

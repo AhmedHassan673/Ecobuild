@@ -1,0 +1,15 @@
+# Keep Linux line endings for everything that runs on the servers, even when
+# the repo is cloned on Windows (CRLF would break bash/cloud-init/YAML).
+*.sh       text eol=lf
+*.tftpl    text eol=lf
+*.tf       text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.j2       text eol=lf
+*.py       text eol=lf
+*.php      text eol=lf
+*.conf     text eol=lf
+*.sql      text eol=lf
+Jenkinsfile text eol=lf
+Dockerfile* text eol=lf
+*.ps1      text eol=crlf

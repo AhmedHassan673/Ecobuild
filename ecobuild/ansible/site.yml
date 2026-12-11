@@ -1,0 +1,95 @@
+---
+# EcoBuild — full configuration of both servers (runs on the master).
+#   ansible-playbook site.yml -e @secrets.yml
+#
+#   master : Jenkins, Docker, Minikube (3-tier app), Nginx entry point, Trivy client
+#   tools  : Prometheus, Grafana, SonarQube, Trivy server
+#
+# Order matters: the tools server is configured before Jenkins, because the
+# Jenkins configuration needs the SonarQube token and the Trivy server. The
+# Jenkins job is created LAST, so its first automatic build only starts when
+# everything it uses is ready.
+
+- name: Pre-flight checks
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse to run with placeholder passwords
+      ansible.builtin.assert:
+        that:
+          - item.value != "CHANGE_ME"
+        fail_msg: "Set {{ item.key }} (group_vars/all.yml or -e @secrets.yml) first."
+        quiet: true
+      loop: "{{ secrets | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        secrets:
+          jenkins_admin_password: "{{ jenkins_admin_password }}"
+          sonar_admin_password: "{{ sonar_admin_password }}"
+          sonar_db_password: "{{ sonar_db_password }}"
+          mysql_password: "{{ mysql_password }}"
+          mysql_root_password: "{{ mysql_root_password }}"
+          grafana_admin_password: "{{ grafana_admin_password }}"
+          trivy_server_token: "{{ trivy_server_token }}"
+
+- name: Wait for both EC2 instances
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for connection
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+
+- name: Base setup (both servers)
+  hosts: all
+  become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 600   # fresh EC2s run unattended-upgrades at boot
+  roles:
+    - common
+    - docker
+    - node_exporter
+
+- name: Master (part 1) — Jenkins install, Minikube, public entry point
+  hosts: master
+  become: true
+  roles:
+    - jenkins_install
+    - minikube
+    - host_proxy
+
+- name: Tools server — SonarQube, Trivy server, Prometheus, Grafana
+  hosts: tools
+  become: true
+  roles:
+    - sonarqube
+    - trivy_server
+    - monitoring
+
+- name: Master (part 2) — Trivy client and Jenkins configuration + pipeline job
+  hosts: master
+  become: true
+  vars:
+    tools_host: "{{ groups['tools'][0] }}"
+    sonar_token: "{{ hostvars[tools_host].sonar_token }}"
+  roles:
+    - trivy_client
+    - jenkins_config
+
+- name: Summary
+  hosts: localhost
+  gather_facts: false
+  vars:
+    m: "{{ hostvars[groups['master'][0]] }}"
+  tasks:
+    - name: Print URLs
+      ansible.builtin.debug:
+        msg:
+          - "EcoBuild app : http://{{ m.master_public_ip }}/"
+          - "Jenkins      : http://{{ m.master_public_ip }}:8080/   (user {{ jenkins_admin_user }})"
+          - "SonarQube    : http://{{ m.tools_public_ip }}:9000/   (user admin)"
+          - "Grafana      : http://{{ m.tools_public_ip }}:3000/   (user {{ grafana_admin_user }})"
+          - "Prometheus   : http://{{ m.tools_public_ip }}:9090/"
+          - "Jenkins job 'ecobuild-cicd' polls GitHub every 2 minutes and runs its first build automatically."

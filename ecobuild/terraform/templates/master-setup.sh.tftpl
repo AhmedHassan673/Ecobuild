@@ -1,0 +1,79 @@
+#!/bin/bash
+# =============================================================================
+# EcoBuild master — first-boot automation (cloud-init user data, rendered by
+# Terraform). Runs once, as root, with no human input:
+#   1. installs git + Ansible
+#   2. clones the project repository
+#   3. writes the Ansible inventory and the generated secrets
+#   4. runs the Ansible playbook (configures this master + the tools EC2)
+# Progress log: /var/log/ecobuild-setup.log   Done marker: /var/lib/ecobuild-setup.done
+# =============================================================================
+set -euo pipefail
+exec > >(tee -a /var/log/ecobuild-setup.log) 2>&1
+echo "=== EcoBuild setup started: $(date) ==="
+
+export DEBIAN_FRONTEND=noninteractive
+APP_DIR=/home/ubuntu/Ecobuild
+
+# ---- keep unattended-upgrades from holding the apt lock during setup --------
+systemctl stop unattended-upgrades || true
+while fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1; do
+  echo "waiting for apt lock..."; sleep 5
+done
+
+# ---- 1. tools ---------------------------------------------------------------
+apt-get update -q
+apt-get install -y -q git ansible   # Ubuntu's ansible includes community.general + ansible.posix
+
+# ---- 2. SSH key for reaching the tools server -------------------------------
+install -d -m 700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+cat > /home/ubuntu/.ssh/ecobuild.pem <<'KEY'
+${private_key}
+KEY
+chown ubuntu:ubuntu /home/ubuntu/.ssh/ecobuild.pem
+chmod 600 /home/ubuntu/.ssh/ecobuild.pem
+
+# ---- 3. project code --------------------------------------------------------
+if [ ! -d "$APP_DIR/.git" ]; then
+  sudo -u ubuntu git clone --branch "${repo_branch}" "${repo_url}" "$APP_DIR"
+fi
+
+TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+MASTER_PRIVATE_IP=$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
+
+cat > "$APP_DIR/ansible/inventory.ini" <<EOF
+# Generated at first boot — Ansible runs ON the master.
+[master]
+ecobuild-master ansible_connection=local private_ip=$MASTER_PRIVATE_IP
+
+[tools]
+ecobuild-tools ansible_host=${tools_private_ip} ansible_user=ubuntu ansible_ssh_private_key_file=/home/ubuntu/.ssh/ecobuild.pem private_ip=${tools_private_ip}
+
+[all:vars]
+ansible_python_interpreter=/usr/bin/python3
+master_public_ip=${master_public_ip}
+master_private_ip=$MASTER_PRIVATE_IP
+tools_public_ip=${tools_public_ip}
+tools_private_ip=${tools_private_ip}
+EOF
+
+# Generated passwords (override the CHANGE_ME placeholders in group_vars)
+cat > "$APP_DIR/ansible/secrets.yml" <<'EOF'
+jenkins_admin_password: "${jenkins_password}"
+sonar_admin_password: "${sonar_admin_password}"
+sonar_db_password: "${sonar_db_password}"
+mysql_password: "${mysql_password}"
+mysql_root_password: "${mysql_root_password}"
+grafana_admin_password: "${grafana_password}"
+trivy_server_token: "${trivy_token}"
+EOF
+chmod 600 "$APP_DIR/ansible/secrets.yml"
+chown -R ubuntu:ubuntu "$APP_DIR"
+
+# ---- 4. configure everything with Ansible ------------------------------------
+cd "$APP_DIR/ansible"
+sudo -u ubuntu -H ansible-playbook site.yml -e @secrets.yml
+
+systemctl start unattended-upgrades || true
+touch /var/lib/ecobuild-setup.done
+echo "=== EcoBuild setup finished: $(date) ==="

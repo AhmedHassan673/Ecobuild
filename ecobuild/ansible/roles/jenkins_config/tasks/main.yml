@@ -1,0 +1,69 @@
+---
+# Installs plugins, writes Configuration-as-Code (admin user, SonarQube
+# credential, the pipeline job) and starts Jenkins. No manual UI setup.
+
+- name: Plugin directory
+  ansible.builtin.file:
+    path: /var/lib/jenkins/plugins
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Download Jenkins plugin installation manager
+  ansible.builtin.get_url:
+    url: "{{ pim_base }}/{{ jenkins_plugin_manager_version }}/jenkins-plugin-manager-{{ jenkins_plugin_manager_version }}.jar"
+    dest: /opt/jenkins-plugin-manager.jar
+    mode: "0644"
+  vars:
+    pim_base: https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download
+
+- name: Plugin list
+  ansible.builtin.copy:
+    src: plugins.txt
+    dest: /var/lib/jenkins/plugins.txt
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+  register: plugin_list
+
+- name: Install plugins (with dependencies)
+  ansible.builtin.command: >
+    java -jar /opt/jenkins-plugin-manager.jar
+    --war /usr/share/java/jenkins.war
+    --plugin-download-directory /var/lib/jenkins/plugins
+    --plugin-file /var/lib/jenkins/plugins.txt
+  become: true
+  become_user: jenkins
+  when: plugin_list.changed  # noqa: no-handler
+  changed_when: true
+  notify: Restart jenkins
+
+- name: Configuration as Code (JCasC)
+  ansible.builtin.template:
+    src: casc.yaml.j2
+    dest: /var/lib/jenkins/casc.yaml
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+  no_log: true
+  notify: Restart jenkins
+
+- name: Enable and start Jenkins
+  ansible.builtin.systemd:
+    name: jenkins
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply pending restarts now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Jenkins to answer
+  ansible.builtin.uri:
+    url: http://localhost:8080/login
+    status_code: 200
+  register: jenkins_up
+  until: jenkins_up.status == 200
+  retries: 40
+  delay: 6

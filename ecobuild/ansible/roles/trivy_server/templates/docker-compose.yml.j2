@@ -1,0 +1,21 @@
+# Managed by Ansible — Trivy server (pinned, known-safe version)
+services:
+  trivy:
+    image: aquasec/trivy:{{ trivy_version }}
+    container_name: trivy-server
+    command:
+      - server
+      - --listen
+      - 0.0.0.0:{{ trivy_server_port }}
+      - --token
+      - "{{ trivy_server_token }}"
+      - --cache-dir
+      - /cache
+    ports:
+      - "{{ trivy_server_port }}:{{ trivy_server_port }}"
+    volumes:
+      - trivy_cache:/cache
+    restart: unless-stopped
+
+volumes:
+  trivy_cache:

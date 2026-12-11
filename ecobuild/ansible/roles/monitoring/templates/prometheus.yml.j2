@@ -1,0 +1,38 @@
+# Managed by Ansible
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert.rules.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Host metrics from both EC2 instances (master + tools)
+  - job_name: node
+    static_configs:
+      - targets: ["{{ master_private_ip }}:9100"]
+        labels:
+          instance: master
+      - targets: ["localhost:9100"]
+        labels:
+          instance: tools
+
+  # Jenkins (Prometheus metrics plugin)
+  - job_name: jenkins
+    metrics_path: /prometheus/
+    static_configs:
+      - targets: ["{{ master_private_ip }}:8080"]
+        labels:
+          instance: master
+
+  # EcoBuild application (all 3 tiers: request goes nginx -> php -> mysql)
+  - job_name: ecobuild-app
+    metrics_path: /php/metrics.php
+    static_configs:
+      - targets: ["{{ master_private_ip }}:80"]
+        labels:
+          instance: master

@@ -1,0 +1,51 @@
+groups:
+  - name: ecobuild
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} is down"
+
+      - alert: EcoBuildDatabaseDown
+        expr: ecobuild_db_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "EcoBuild backend cannot reach MySQL"
+
+      - alert: EcoBuildSlowDatabase
+        expr: ecobuild_db_query_seconds > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "EcoBuild database queries are slow ({{ $value }}s)"
+
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 85
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "CPU above 85% on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Memory above 90% on {{ $labels.instance }}"
+
+      - alert: DiskAlmostFull
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 > 85
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Root disk above 85% on {{ $labels.instance }}"
+
+      - alert: JenkinsPipelineFailed
+        expr: default_jenkins_builds_last_build_result_ordinal{jenkins_job="ecobuild-cicd"} >= 2
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Last ecobuild-cicd pipeline run failed"
