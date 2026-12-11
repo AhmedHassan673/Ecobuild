@@ -1,4 +1,4 @@
-# Tier 1 — Presentation tier (Nginx serving HTML/JS, proxying /php/ to backend)
+# Tier 1 â€” Presentation tier (Nginx serving HTML/JS, proxying /php/ to backend)
 # Exposed as NodePort 30080; the host Nginx on the master EC2 forwards
 # public port 80 to <minikube-ip>:30080.
 apiVersion: v1
@@ -34,6 +34,10 @@ spec:
         - name: nginx
           image: ecobuild-frontend:__TAG__
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           ports:
             - containerPort: 80
           readinessProbe:

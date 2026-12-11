@@ -1,13 +1,13 @@
 // =============================================================================
-// EcoBuild â€” CI/CD pipeline
+// EcoBuild Ã¢â‚¬â€ CI/CD pipeline
 // Runs on the master EC2 (Jenkins + Docker + Minikube), configured by Ansible.
 // SonarQube and the Trivy server live on the separate tools EC2; their
 // addresses are injected by Ansible (SONAR_HOST_URL env, trivy wrapper).
 // Triggered automatically by GitHub push webhook / SCM polling (every 2 min).
 //
-//  Checkout â†’ Static checks (PHP lint, K8s dry-run, Trivy FS) â†’ SonarQube
-//  â†’ Build images â†’ Trivy image scan â†’ Load into Minikube â†’ Deploy (K8s)
-//  â†’ API smoke tests â†’ Selenium UI tests â†’ cleanup / rollback on failure
+//  Checkout Ã¢â€ â€™ Static checks (PHP lint, K8s dry-run, Trivy FS) Ã¢â€ â€™ SonarQube
+//  Ã¢â€ â€™ Build images Ã¢â€ â€™ Trivy image scan Ã¢â€ â€™ Load into Minikube Ã¢â€ â€™ Deploy (K8s)
+//  Ã¢â€ â€™ API smoke tests Ã¢â€ â€™ Selenium UI tests Ã¢â€ â€™ cleanup / rollback on failure
 // =============================================================================
 pipeline {
     agent any
@@ -29,7 +29,7 @@ pipeline {
         TAG             = "${env.BUILD_NUMBER}"
         FRONTEND_IMAGE  = "ecobuild-frontend:${env.BUILD_NUMBER}"
         BACKEND_IMAGE   = "ecobuild-backend:${env.BUILD_NUMBER}"
-        APP_URL         = 'http://localhost'          // host Nginx â†’ Minikube NodePort
+        APP_URL         = 'http://localhost'          // host Nginx Ã¢â€ â€™ Minikube NodePort
         REPORTS         = "${env.WORKSPACE}/reports"
     }
 
@@ -143,7 +143,7 @@ pipeline {
                 sh '''
                     kubectl apply -f k8s/00-namespace.yaml
 
-                    # Database schema â†’ ConfigMap (mounted into MySQL's init directory)
+                    # Database schema Ã¢â€ â€™ ConfigMap (mounted into MySQL's init directory)
                     kubectl -n "$APP_NS" create configmap ecobuild-db-init \
                       --from-file=init.sql=Ecobuild/database/init.sql \
                       --dry-run=client -o yaml | kubectl apply -f -
@@ -171,20 +171,20 @@ pipeline {
                     done
 
                     echo "1) Frontend tier serves the landing page"
-                    curl -fsS "$APP_URL/index.html" | grep -q "EcoBuild"
+                    curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/index.html" | grep -q "EcoBuild"
 
                     echo "2) Backend tier answers through the frontend proxy"
-                    curl -fsS "$APP_URL/php/check_session.php" | grep -q '"logged_in":false'
+                    curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/php/check_session.php" | grep -q '"logged_in":false'
 
                     echo "3) Database tier reachable from the backend"
                     for i in $(seq 1 12); do
-                      curl -fsS "$APP_URL/php/metrics.php" | grep -q '^ecobuild_db_up 1' && break
+                      curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/php/metrics.php" | grep -q '^ecobuild_db_up 1' && break
                       [ "$i" = 12 ] && { echo "DB not reachable"; exit 1; }
                       sleep 5
                     done
 
                     echo "4) Leaderboard API returns a JSON array"
-                    curl -fsS "$APP_URL/php/get_leaderboard.php" | grep -q '^\\['
+                    curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/php/get_leaderboard.php" | grep -q '^\\['
 
                     echo "All smoke tests passed"
                 '''
@@ -236,7 +236,7 @@ pipeline {
                         kubectl -n "$APP_NS" rollout undo deployment/frontend || true
                     '''
                 } else {
-                    echo 'Failed before deployment â€” the running application was not touched.'
+                    echo 'Failed before deployment Ã¢â‚¬â€ the running application was not touched.'
                 }
             }
         }
