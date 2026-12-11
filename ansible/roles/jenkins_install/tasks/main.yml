@@ -28,6 +28,12 @@
     filename: jenkins
     state: present
 
+- name: Systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+
 - name: Systemd override (skip setup wizard, enable JCasC)
   ansible.builtin.copy:
     dest: /etc/systemd/system/jenkins.service.d/override.conf
