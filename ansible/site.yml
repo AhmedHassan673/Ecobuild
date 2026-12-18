@@ -1,6 +1,7 @@
 ---
 # EcoBuild — full configuration of both servers (runs on the master).
 #   ansible-playbook site.yml -e @secrets.yml
+#   ansible-playbook site.yml -e @secrets.yml --tags monitoring   (monitoring only)
 #
 #   master : Jenkins, Docker, Minikube (3-tier app), Nginx entry point, Trivy client
 #   tools  : Prometheus, Grafana, SonarQube, Trivy server
@@ -58,7 +59,10 @@
   roles:
     - jenkins_install
     - minikube
-    - host_proxy
+    - role: kube_state_metrics
+      tags: [monitoring]
+    - role: host_proxy
+      tags: [monitoring]
 
 - name: Tools server — SonarQube, Trivy server, Prometheus, Grafana
   hosts: tools
@@ -66,7 +70,8 @@
   roles:
     - sonarqube
     - trivy_server
-    - monitoring
+    - role: monitoring
+      tags: [monitoring]
 
 - name: Master (part 2) — Trivy client and Jenkins configuration + pipeline job
   hosts: master

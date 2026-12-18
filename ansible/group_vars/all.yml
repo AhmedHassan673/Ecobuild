@@ -43,6 +43,10 @@ minikube_memory_mb: 3072
 app_namespace: "ecobuild"
 app_node_port: 30080
 
+# kube-state-metrics (running pods in Grafana)
+ksm_version: "v2.20.0"
+ksm_node_port: 30081
+
 # Tools server (monitoring)
 grafana_admin_user: "admin"
 grafana_admin_password: "CHANGE_ME"

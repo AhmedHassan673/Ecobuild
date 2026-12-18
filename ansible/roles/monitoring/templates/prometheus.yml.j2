@@ -36,3 +36,12 @@ scrape_configs:
       - targets: ["{{ master_private_ip }}:80"]
         labels:
           instance: master
+
+  # Kubernetes pod / deployment status (kube-state-metrics inside Minikube,
+  # published by the master's Nginx to the tools server only)
+  - job_name: kubernetes
+    metrics_path: /kube-state-metrics/metrics
+    static_configs:
+      - targets: ["{{ master_private_ip }}:80"]
+        labels:
+          instance: minikube

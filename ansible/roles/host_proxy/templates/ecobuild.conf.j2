@@ -8,6 +8,16 @@ server {
     listen [::]:80 default_server;
     server_name _;
 
+    # Pod status (kube-state-metrics) for Prometheus — tools server only.
+    location = /kube-state-metrics/metrics {
+        allow {{ tools_private_ip }};
+        allow 127.0.0.1;
+        deny all;
+        proxy_pass http://{{ minikube_ip.stdout | trim }}:{{ ksm_node_port }}/metrics;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+
     location / {
         proxy_pass http://ecobuild_frontend;
         proxy_set_header Host $host;

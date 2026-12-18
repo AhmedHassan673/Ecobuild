@@ -1,0 +1,33 @@
+---
+# kube-state-metrics inside Minikube: turns Kubernetes object status (pods,
+# deployments, statefulsets) into Prometheus metrics, so Grafana can show the
+# running pods. Applied as the jenkins user, like the rest of the cluster.
+
+- name: Directory for cluster add-on manifests
+  ansible.builtin.file:
+    path: /var/lib/jenkins/ecobuild-monitoring
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Write kube-state-metrics manifest
+  ansible.builtin.template:
+    src: kube-state-metrics.yaml.j2
+    dest: /var/lib/jenkins/ecobuild-monitoring/kube-state-metrics.yaml
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+
+- name: Apply kube-state-metrics
+  ansible.builtin.command: kubectl apply -f /var/lib/jenkins/ecobuild-monitoring/kube-state-metrics.yaml
+  become: true
+  become_user: jenkins
+  register: ksm_apply
+  changed_when: "'created' in ksm_apply.stdout or 'configured' in ksm_apply.stdout"
+
+- name: Wait for kube-state-metrics to be ready
+  ansible.builtin.command: kubectl -n kube-system rollout status deployment/kube-state-metrics --timeout=300s
+  become: true
+  become_user: jenkins
+  changed_when: false
